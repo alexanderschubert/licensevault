@@ -20,21 +20,33 @@ COPY . .
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts
 
 # ---- App (PHP-FPM) ----
-# Alpine 3.24 fest: ab 3.25 gibt es kein postgresql16 mehr, und das All-in-One-Image muss vorhandene
-# PG16-Datenordner weiter öffnen können (Wechsel nur zusammen mit einer automatischen Datenbank-Aktualisierung).
-FROM php:8.5-fpm-alpine3.24 AS app
+# Debian, weil dort die offizielle Paketquelle apt.postgresql.org die aktuelle PostgreSQL-Hauptversion
+# (PG_MAJOR) und zum Aktualisieren alter Datenordner auch die bisherige (PG_PREVIOUS) liefert.
+# Neue Hauptversion: PG_MAJOR/PG_PREVIOUS hier und in docker/aio/entrypoint.sh anheben.
+FROM php:8.5-fpm-trixie AS app
 ARG UID=99
 ARG GID=100
-RUN apk add --no-cache libpq icu-libs libzip su-exec postgresql-client tar libpng libjpeg-turbo libwebp freetype \
- && apk add --no-cache --virtual .build libpq-dev icu-dev libzip-dev libpng-dev libjpeg-turbo-dev libwebp-dev freetype-dev $PHPIZE_DEPS \
+ARG PG_MAJOR=19
+# Feste ID für postgres (Datenordner im Volume); kein Standard-Cluster anlegen.
+RUN groupadd -r -g 999 postgres \
+ && useradd -r -u 999 -g postgres -d /var/lib/postgresql -s /bin/bash postgres \
+ && mkdir -p /etc/postgresql-common && echo 'create_main_cluster = false' > /etc/postgresql-common/createcluster.conf
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl gnupg ca-certificates \
+ && install -d /usr/share/postgresql-common/pgdg \
+ && curl -fsSL --max-time 60 -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+ && gpg --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc | grep -q '^fpr:.*B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8:' \
+ && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends gosu "postgresql-client-${PG_MAJOR}" libpq5 libicu76 libzip5 libpng16-16t64 libjpeg62-turbo libwebp7 libfreetype6 \
+      libpq-dev libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype-dev \
  && docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype \
  && docker-php-ext-install -j"$(nproc)" pdo_pgsql intl zip pcntl bcmath gd \
- && apk del .build
-# GID/UID können in Alpine schon vergeben sein (z. B. 100 = users) – dann vorhandene Gruppe/Benutzer nutzen.
-RUN grep -q "^[^:]*:[^:]*:${GID}:" /etc/group || addgroup -g ${GID} -S app; \
-    u=$(awk -F: -v i=${UID} '$3==i{print $1}' /etc/passwd); [ -z "$u" ] || deluser "$u"; \
-    g=$(awk -F: -v i=${GID} '$3==i{print $1}' /etc/group); \
-    adduser -u ${UID} -S -G "$g" app
+ && apt-get purge -y --auto-remove gnupg libpq-dev libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype-dev \
+ && rm -rf /var/lib/apt/lists/*
+# GID/UID können schon vergeben sein (z. B. 100 = users) – dann vorhandene Gruppe nutzen.
+RUN getent group ${GID} >/dev/null || groupadd -g ${GID} app; \
+    useradd -o -u ${UID} -g ${GID} -m -s /usr/sbin/nologin app
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-licensevault.ini
 COPY docker/php/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
@@ -59,7 +71,13 @@ RUN chmod -R a+rX /var/www/html/public
 # Für Unraid & Co.: ein Volume (/data), ein Port (8080). Persistent unter /data: storage, uploads, exports,
 # backups, postgres und config (automatisch erzeugte Schlüssel).
 FROM app AS aio
-RUN apk add --no-cache nginx supervisor postgresql16 \
+ARG PG_MAJOR=19
+ARG PG_PREVIOUS=16
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nginx supervisor "postgresql-${PG_MAJOR}" "postgresql-${PG_PREVIOUS}" \
+ && test -x "/usr/lib/postgresql/${PG_MAJOR}/bin/postgres" && test -x "/usr/lib/postgresql/${PG_PREVIOUS}/bin/postgres" \
+ && test "$(id -u postgres)" = "999" \
+ && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default \
  && mkdir -p /run/postgresql /run/nginx /tmp/nginx && chown postgres:postgres /run/postgresql
 COPY docker/aio/nginx.conf /etc/nginx/nginx.conf
 COPY docker/aio/supervisord.conf /etc/supervisord.conf
@@ -71,6 +89,6 @@ ENV APP_ENV=production APP_DEBUG=false APP_LOCALE=de APP_FALLBACK_LOCALE=en APP_
     FILESYSTEM_DISK=local SESSION_SECURE_COOKIE=false EMBEDDED_DB=true
 VOLUME ["/data"]
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:8080/up || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 CMD curl -fsS -o /dev/null http://127.0.0.1:8080/up || exit 1
 ENTRYPOINT ["aio-entrypoint.sh"]
 CMD []

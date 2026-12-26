@@ -72,4 +72,4 @@ LV_VERSION=0.8.0 docker compose -f compose.yaml -f compose.release.yaml up -d
 
 ## Hinweis zu PostgreSQL-Versionen
 
-Der Container bringt den aktuellen PostgreSQL-Client mit. Dumps funktionieren gegen gleich alte oder ältere Server; der Restore filtert versionsspezifische Einstellungen heraus, damit Dumps des neuen Clients auch in PostgreSQL 16 laufen. Läuft dein Server **neuer** als der Client im Image, aktualisiere das Image.
+Der Container bringt den Client der aktuellen PostgreSQL-Hauptversion (19) mit. Dumps funktionieren gegen gleich alte oder ältere Server; der Restore filtert versionsspezifische Einstellungen heraus, damit Dumps des neuen Clients auch in PostgreSQL 16 laufen. Läuft dein Server **neuer** als der Client im Image, aktualisiere das Image.
