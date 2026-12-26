@@ -220,7 +220,7 @@ class BackupService
 
     private function counts(): array
     {
-        return collect(['users', 'licenses', 'homekit_devices', 'documents', 'reminders'])
+        return collect(['users', 'licenses', 'github_tokens', 'homekit_devices', 'documents', 'reminders'])
             ->filter(fn ($t) => Schema::hasTable($t))
             ->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all();
     }

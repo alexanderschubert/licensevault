@@ -47,12 +47,12 @@ class Notifier
         if ($reminders->isEmpty() || ! $this->anyConfigured()) {
             return 0;
         }
-        $reminders->each(fn (Reminder $r) => $r->loadMissing('license'));
+        $reminders->each(fn (Reminder $r) => $r->loadMissing(['license', 'githubToken']));
 
         if ($reminders->count() > 3) {
             $this->send(new PushMessage(
                 'LicenseVault: '.$reminders->count().' neue Erinnerungen',
-                $reminders->take(5)->map(fn (Reminder $r) => $r->license->name.' – '.$r->message())->implode("\n").($reminders->count() > 5 ? "\n…" : ''),
+                $reminders->take(5)->map(fn (Reminder $r) => $r->subject()->name.' – '.$r->message())->implode("\n").($reminders->count() > 5 ? "\n…" : ''),
                 '/erinnerungen', 'reminders-summary',
             ));
 
@@ -61,9 +61,9 @@ class Notifier
 
         foreach ($reminders as $r) {
             $this->send(new PushMessage(
-                $r->license->name,
+                $r->subject()->name,
                 $r->message().' ('.$r->due_on->format('d.m.Y').')',
-                '/lizenzen/'.$r->license_id, 'reminder-'.$r->id,
+                $r->path(), 'reminder-'.$r->id,
             ));
         }
 

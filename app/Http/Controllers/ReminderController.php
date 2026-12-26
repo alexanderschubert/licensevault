@@ -12,8 +12,8 @@ class ReminderController extends Controller
     public function index()
     {
         return view('reminders.index', [
-            'open' => Reminder::open()->with('license')->get()->sortBy(fn ($r) => $r->due_on)->values(),
-            'done' => Reminder::whereNotNull('dismissed_at')->with('license')->latest('dismissed_at')->limit(10)->get(),
+            'open' => Reminder::open()->with(['license', 'githubToken'])->get()->sortBy(fn ($r) => $r->due_on)->values(),
+            'done' => Reminder::whereNotNull('dismissed_at')->with(['license', 'githubToken'])->latest('dismissed_at')->limit(10)->get(),
             'days' => config('licensevault.reminder_days'),
         ]);
     }

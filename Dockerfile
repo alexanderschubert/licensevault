@@ -20,7 +20,9 @@ COPY . .
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts
 
 # ---- App (PHP-FPM) ----
-FROM php:8.5-fpm-alpine AS app
+# Alpine 3.24 fest: ab 3.25 gibt es kein postgresql16 mehr, und das All-in-One-Image muss vorhandene
+# PG16-Datenordner weiter öffnen können (Wechsel nur zusammen mit einer automatischen Datenbank-Aktualisierung).
+FROM php:8.5-fpm-alpine3.24 AS app
 ARG UID=99
 ARG GID=100
 RUN apk add --no-cache libpq icu-libs libzip su-exec postgresql-client tar libpng libjpeg-turbo libwebp freetype \

@@ -16,10 +16,10 @@
         <div class="flex items-center gap-4 border-t border-line px-5 py-4 first:border-0">
             <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-acs text-ac"><x-icon name="bell" /></span>
             <div class="min-w-0 flex-1">
-                <a href="{{ route('licenses.show', $r->license) }}" class="block truncate font-semibold hover:text-ac">{{ $r->license->name }}</a>
+                <a href="{{ url($r->path()) }}" class="block truncate font-semibold hover:text-ac">{{ $r->subject()->name }}</a>
                 <span class="text-sm text-ink2">{{ $r->message() }} · {{ $r->due_on->format('d.m.Y') }}</span>
             </div>
-            <span class="pill {{ $r->severity() }}">{{ $r->kind === 'renewal' ? 'Verlängerung' : 'Ablauf' }}</span>
+            <span class="pill {{ $r->severity() }}">{{ $r->kindLabel() }}</span>
             <form method="POST" action="{{ route('reminders.dismiss', $r) }}">@csrf<button class="btn btn-ghost !py-2"><x-icon name="check" class="size-4" /> Erledigt</button></form>
         </div>
     @empty
@@ -30,7 +30,7 @@
 @if($done->isNotEmpty())
 <h2 class="mb-2 mt-8 text-sm font-semibold text-ink2">Zuletzt erledigt</h2>
 <div class="card divide-y divide-line text-sm">
-    @foreach($done as $r)<div class="flex items-center justify-between px-5 py-3 text-ink2"><span>{{ $r->license?->name }} · {{ $r->due_on->format('d.m.Y') }}</span><span>{{ $r->dismissed_at->format('d.m.Y') }}</span></div>@endforeach
+    @foreach($done as $r)<div class="flex items-center justify-between px-5 py-3 text-ink2"><span>{{ $r->subject()?->name }} · {{ $r->due_on->format('d.m.Y') }}</span><span>{{ $r->dismissed_at->format('d.m.Y') }}</span></div>@endforeach
 </div>
 @endif
 @endsection

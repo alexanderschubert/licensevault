@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Reminder extends Model
 {
-    protected $fillable = ['license_id', 'kind', 'due_on', 'lead_days', 'dismissed_at'];
+    protected $fillable = ['license_id', 'github_token_id', 'kind', 'due_on', 'lead_days', 'dismissed_at'];
 
     protected function casts(): array
     {
@@ -18,6 +18,32 @@ class Reminder extends Model
     public function license(): BelongsTo
     {
         return $this->belongsTo(License::class);
+    }
+
+    public function githubToken(): BelongsTo
+    {
+        return $this->belongsTo(GithubToken::class);
+    }
+
+    /** Lizenz oder GitHub-Token, zu dem die Erinnerung gehört. */
+    public function subject(): License|GithubToken|null
+    {
+        return $this->github_token_id ? $this->githubToken : $this->license;
+    }
+
+    /** Pfad zur Seite des zugehörigen Eintrags. */
+    public function path(): string
+    {
+        return $this->github_token_id ? '/tokens/'.$this->github_token_id.'/edit' : '/lizenzen/'.$this->license_id;
+    }
+
+    public function kindLabel(): string
+    {
+        return match ($this->kind) {
+            'renewal' => 'Verlängerung',
+            'token' => 'Token',
+            default => 'Ablauf',
+        };
     }
 
     public function scopeOpen(Builder $q): Builder
@@ -33,7 +59,11 @@ class Reminder extends Model
     public function message(): string
     {
         $d = $this->daysLeft();
-        $what = $this->kind === 'renewal' ? ['Verlängerung', 'fällig'] : ['Lizenz', 'läuft ab'];
+        $what = match ($this->kind) {
+            'renewal' => ['Verlängerung', 'fällig'],
+            'token' => ['Token', 'läuft ab'],
+            default => ['Lizenz', 'läuft ab'],
+        };
 
         return match (true) {
             $d < 0 => $what[0].' seit '.abs($d).' '.(abs($d) === 1 ? 'Tag' : 'Tagen').' '.($this->kind === 'renewal' ? 'überfällig' : 'abgelaufen'),

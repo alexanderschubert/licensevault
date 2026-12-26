@@ -8,6 +8,9 @@ APP=/var/www/html
 log() { echo "[licensevault] $*"; }
 die() { echo "[licensevault] FEHLER: $*" >&2; exit 1; }
 
+# Optional: ohne Vorgabe leer (sonst bricht "set -u" beim Prüfen der Länge ab).
+: "${BACKUP_PASSPHRASE:=}"
+
 [ -d "$DATA" ] || die "Das Volume /data fehlt (Pfad im Template/Container zuordnen)."
 
 # ---- Verzeichnisse: alles Persistente liegt unter /data ------------------------------------
