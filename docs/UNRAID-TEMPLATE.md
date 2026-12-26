@@ -1,6 +1,8 @@
 # LicenseVault als EIN Container auf Unraid (Template)
 
-Das **All-in-One-Image** (`--target aio`) bringt alles in einem Container mit: Web-Oberfläche (nginx + PHP), Scheduler (Erinnerungen, nächtliche Backups) und ein **eingebettetes PostgreSQL 16**. In Unraid erscheint nur **ein** Container; alles Persistente liegt in **einem** Verzeichnis (`/data`). Den Mehr-Container-Stack (`compose.yaml`) gibt es weiterhin, falls du eine vorhandene Datenbank oder PostgreSQL ab Version 17 nutzen willst.
+Das **All-in-One-Image** (`--target aio`) bringt alles in einem Container mit: Web-Oberfläche (nginx + PHP), Scheduler (Erinnerungen, nächtliche Backups) und ein **eingebettetes PostgreSQL 19**. In Unraid erscheint nur **ein** Container; alles Persistente liegt in **einem** Verzeichnis (`/data`). Den Mehr-Container-Stack (`compose.yaml`) gibt es weiterhin, falls du eine vorhandene Datenbank nutzen willst.
+
+**Update von 0.8 oder älter:** Beim ersten Start werden die Daten automatisch von PostgreSQL 16 (`/data/postgres`) nach PostgreSQL 19 (`/data/pg19`) übernommen. Der alte Ordner bleibt unverändert liegen und kann nach einer Prüfung gelöscht werden. Gehst du auf ein älteres Image zurück, arbeitet es mit dem alten Ordner: Änderungen seit dem Update fehlen dort.
 
 ## 1. Image bereitstellen
 

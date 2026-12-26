@@ -34,4 +34,5 @@ Vollständiger Stack zum Ausprobieren: Kopie mit eigener `.env` (Testwerte) und 
 
 - Nutzer betreibt es auf Unraid (Share = Projektordner), Zugriff über Nginx Proxy Manager mit HTTPS (nötig für Kamera/PWA/Push).
 - Branches (siehe `docs/ENTWICKLUNG.md`): Feature-Branch von `dev` → PR nach `dev` → nach Bestätigung des Nutzers PR `dev` → `main` (Merge-Commit). Nie ungefragt nach `main`.
+- Eingebaute Datenbank: aktuelle PostgreSQL-Hauptversion (`PG_MAJOR` in `Dockerfile` und `docker/aio/entrypoint.sh`); Änderungen daran mit `bin/test-aio.sh <image>` prüfen.
 - GHCR-Images (`licensevault-app`, `licensevault-web`, `licensevault` = All-in-One): `dev` → `:dev`, `main` → `:latest`, Tag `vX.Y.Z` → `:X.Y.Z`. Repo ist **öffentlich**.

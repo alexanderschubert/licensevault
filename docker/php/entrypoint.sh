@@ -18,16 +18,16 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 if [ "${1:-}" = "php-fpm" ]; then
-  su-exec app php artisan storage:link >/dev/null 2>&1 || true
-  su-exec app php artisan config:cache
-  su-exec app php artisan route:cache
-  su-exec app php artisan view:cache
+  gosu app php artisan storage:link >/dev/null 2>&1 || true
+  gosu app php artisan config:cache
+  gosu app php artisan route:cache
+  gosu app php artisan view:cache
   # Schema-Migrationen nur auf ausdrücklichen Wunsch (vorher Backup!)
   if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-    su-exec app php artisan migrate --force
+    gosu app php artisan migrate --force
   fi
 fi
 
 # php-fpm: Master als root, Worker laufen laut Pool-Konfiguration als "app"
 if [ "${1:-}" = "php-fpm" ]; then exec "$@"; fi
-exec su-exec app "$@"
+exec gosu app "$@"

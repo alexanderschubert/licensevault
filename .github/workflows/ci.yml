@@ -35,3 +35,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Image bauen (ohne Push)
         run: docker build --target app -t licensevault-app:ci . && docker build --target web -t licensevault-web:ci . && docker build --target aio -t licensevault:ci .
+      - name: All-in-One prüfen (Start, Neustart, Sicherung, Übernahme alter Daten)
+        run: bin/test-aio.sh licensevault:ci

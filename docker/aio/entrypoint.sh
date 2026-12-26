@@ -48,9 +48,63 @@ fi
 export EMBEDDED_DB
 FRESH=false
 
-PGBIN="$(dirname "$(ls /usr/libexec/postgresql*/initdb 2>/dev/null | head -1)" 2>/dev/null || true)"
-{ [ -n "$PGBIN" ] && [ -x "$PGBIN/initdb" ]; } || PGBIN=/usr/bin
-export PGBIN
+# Aktuelle Hauptversion und die bisherige (nur zum Übernehmen alter Daten), passend zum Dockerfile.
+PG_MAJOR=19
+PG_PREVIOUS=16
+PGBIN="/usr/lib/postgresql/$PG_MAJOR/bin"
+PGDATA="$DATA/pg$PG_MAJOR"   # Datenordner je Hauptversion
+OLD_DATA="$DATA/postgres"    # bis Version 0.8: PostgreSQL 16; bleibt unverändert als Sicherung liegen
+export PGBIN PGDATA
+PGOPTS="-c listen_addresses= -c unix_socket_directories=/run/postgresql"
+
+pg_start() { # $1 = bin-Verzeichnis, $2 = Datenordner
+  rm -f /run/postgresql/start.log
+  gosu postgres "$1/pg_ctl" -D "$2" -o "$PGOPTS" -l /run/postgresql/start.log -w -t 120 start >/dev/null \
+    || { cat /run/postgresql/start.log >&2; die "PostgreSQL startet nicht ($2)."; }
+}
+pg_stop() { gosu postgres "$1/pg_ctl" -D "$2" -m fast -w -t 120 stop >/dev/null; }
+pg_query() { gosu postgres "$PGBIN/psql" -h /run/postgresql -d "$1" -v ON_ERROR_STOP=1 -qtA -c "$2"; }
+TABLE_COUNT="SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"
+
+# Neuen Datenordner zuerst als "….new" aufbauen und erst bei Erfolg umbenennen:
+# ein abgebrochener Start wird beim nächsten Mal einfach wiederholt.
+create_cluster() {
+  dump=""
+  if [ -s "$OLD_DATA/PG_VERSION" ]; then
+    [ "$(cat "$OLD_DATA/PG_VERSION")" = "$PG_PREVIOUS" ] || die "$OLD_DATA hat eine unerwartete PostgreSQL-Version."
+    log "Übernehme Daten aus PostgreSQL $PG_PREVIOUS nach $PG_MAJOR (alter Ordner bleibt unverändert) …"
+    # Mit einer Kopie arbeiten, damit das Original auch für ein älteres Image nutzbar bleibt.
+    copy="$DATA/pg$PG_PREVIOUS.tmp"; dump="/run/postgresql/upgrade.dump"
+    rm -rf "$copy"; cp -a "$OLD_DATA" "$copy"; rm -f "$copy/postmaster.pid"
+    chown -R postgres:postgres "$copy"; chmod 700 "$copy"
+    pg_start "/usr/lib/postgresql/$PG_PREVIOUS/bin" "$copy"
+    old_tables="$(pg_query licensevault "$TABLE_COUNT")"
+    gosu postgres "$PGBIN/pg_dump" -h /run/postgresql --format=custom --no-owner --no-privileges --file="$dump" licensevault
+    pg_stop "/usr/lib/postgresql/$PG_PREVIOUS/bin" "$copy"
+    rm -rf "$copy"
+  elif [ -e "$DATA/config/db.initialized" ]; then
+    die "Kein Datenbankordner gefunden, obwohl LicenseVault schon eingerichtet war. Bitte $DATA prüfen."
+  else
+    log "Initialisiere eingebettetes PostgreSQL $PG_MAJOR …"
+    FRESH=true
+  fi
+
+  new="$PGDATA.new"
+  rm -rf "$new"; mkdir -p "$new"; chown postgres:postgres "$new"; chmod 700 "$new"
+  gosu postgres "$PGBIN/initdb" -D "$new" -E UTF8 --locale=C.UTF-8 --auth-local=trust --auth-host=scram-sha-256 >/dev/null
+  pg_start "$PGBIN" "$new"
+  pg_query postgres "CREATE ROLE licensevault LOGIN PASSWORD '$DB_PASSWORD'"
+  pg_query postgres "CREATE DATABASE licensevault OWNER licensevault ENCODING 'UTF8' TEMPLATE template0"
+  if [ -n "$dump" ]; then
+    gosu postgres "$PGBIN/pg_restore" -h /run/postgresql -U licensevault -d licensevault \
+      --no-owner --no-privileges --single-transaction --exit-on-error "$dump"
+    [ "$(pg_query licensevault "$TABLE_COUNT")" = "$old_tables" ] || die "Nach dem Übernehmen fehlen Tabellen."
+    rm -f "$dump"
+    log "Datenbank übernommen ($old_tables Tabellen). Der alte Ordner $OLD_DATA kann nach einer Prüfung gelöscht werden."
+  fi
+  pg_stop "$PGBIN" "$new"
+  mv "$new" "$PGDATA"
+}
 
 if [ "$EMBEDDED_DB" = "true" ]; then
   export DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=licensevault DB_USERNAME=licensevault DB_SSLMODE=disable
@@ -59,21 +113,16 @@ if [ "$EMBEDDED_DB" = "true" ]; then
   fi
   DB_PASSWORD="$(cat "$DATA/config/db.pass")"; export DB_PASSWORD
 
-  PGDATA="$DATA/postgres"
-  mkdir -p "$PGDATA" /run/postgresql
-  chown postgres:postgres "$PGDATA" /run/postgresql; chmod 700 "$PGDATA"
+  mkdir -p /run/postgresql; chown postgres:postgres /run/postgresql
   if [ ! -s "$PGDATA/PG_VERSION" ]; then
-    log "Initialisiere eingebettetes PostgreSQL …"
-    su-exec postgres "$PGBIN/initdb" -D "$PGDATA" -E UTF8 --locale=C.UTF-8 --auth-local=trust --auth-host=scram-sha-256 >/dev/null
-    FRESH=true
+    create_cluster
   fi
+  : > "$DATA/config/db.initialized"
+  # Gehören die Dateien einem anderen Benutzer (z. B. kopierter Ordner), Besitzer angleichen.
+  [ "$(stat -c %u "$PGDATA/PG_VERSION")" = "$(id -u postgres)" ] || chown -R postgres:postgres "$PGDATA"
+  # Für die Migrationen temporär mit lokalem TCP starten (supervisord übernimmt danach).
   PGOPTS="-c listen_addresses=127.0.0.1 -c unix_socket_directories=/run/postgresql"
-  su-exec postgres "$PGBIN/pg_ctl" -D "$PGDATA" -o "$PGOPTS" -w -t 120 start >/dev/null
-  if [ "$FRESH" = "true" ]; then
-    su-exec postgres "$PGBIN/psql" -h /run/postgresql -d postgres -v ON_ERROR_STOP=1 -q \
-      -c "CREATE ROLE licensevault LOGIN PASSWORD '$DB_PASSWORD'" \
-      -c "CREATE DATABASE licensevault OWNER licensevault ENCODING 'UTF8' TEMPLATE template0"
-  fi
+  pg_start "$PGBIN" "$PGDATA"
 else
   [ -n "${DB_HOST:-}" ] && [ -n "${DB_PASSWORD:-}" ] || die "EMBEDDED_DB=false braucht DB_HOST, DB_DATABASE, DB_USERNAME und DB_PASSWORD."
   export DB_CONNECTION=pgsql
@@ -89,29 +138,29 @@ fi
 cd "$APP"
 if [ "$FRESH" = "true" ] || [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
   if [ "$FRESH" != "true" ] && [ "${#BACKUP_PASSPHRASE}" -ge 12 ] 2>/dev/null \
-     && su-exec app php artisan migrate:status --pending --no-ansi 2>/dev/null | grep -q "Pending"; then
+     && gosu app php artisan migrate:status --pending --no-ansi 2>/dev/null | grep -q "Pending"; then
     log "Ausstehende Migrationen gefunden – erstelle vorher eine Sicherung …"
-    su-exec app php artisan licensevault:backup || log "WARNUNG: Sicherung vor der Migration fehlgeschlagen."
+    gosu app php artisan licensevault:backup || log "WARNUNG: Sicherung vor der Migration fehlgeschlagen."
   fi
-  su-exec app php artisan migrate --force --no-interaction
+  gosu app php artisan migrate --force --no-interaction
 fi
 
 # ---- Administrator beim ersten Start aus Variablen anlegen ---------------------------------
 if [ -n "${ADMIN_EMAIL:-}" ] && [ -n "${ADMIN_PASSWORD:-}" ]; then
-  if su-exec app php artisan licensevault:create-admin --name="${ADMIN_NAME:-Admin}" --email="$ADMIN_EMAIL" --password-env=ADMIN_PASSWORD; then
+  if gosu app php artisan licensevault:create-admin --name="${ADMIN_NAME:-Admin}" --email="$ADMIN_EMAIL" --password-env=ADMIN_PASSWORD; then
     log "Administrator angelegt. Entferne jetzt ADMIN_PASSWORD aus der Container-Konfiguration."
   fi
 fi
 
 [ "${#BACKUP_PASSPHRASE}" -ge 12 ] 2>/dev/null || log "Hinweis: BACKUP_PASSPHRASE fehlt/zu kurz – automatische Sicherungen sind deaktiviert."
 
-su-exec app php artisan config:cache >/dev/null
-su-exec app php artisan route:cache >/dev/null
-su-exec app php artisan view:cache >/dev/null
+gosu app php artisan config:cache >/dev/null
+gosu app php artisan route:cache >/dev/null
+gosu app php artisan view:cache >/dev/null
 
 # Eingebettetes PostgreSQL: temporäre Instanz beenden, supervisord startet die dauerhafte
 if [ "$EMBEDDED_DB" = "true" ]; then
-  su-exec postgres "$PGBIN/pg_ctl" -D "$DATA/postgres" -m fast -w -t 120 stop >/dev/null
+  pg_stop "$PGBIN" "$PGDATA"
 fi
 
 log "Starte LicenseVault (Port 8080) …"
