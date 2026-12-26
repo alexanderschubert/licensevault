@@ -5,12 +5,14 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\GithubTokenController;
 use App\Http\Controllers\HomekitController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\NotificationSettingsController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Middleware\NoStore;
 use App\Models\Document;
+use App\Models\GithubToken;
 use App\Models\HomekitDevice;
 use App\Models\License;
 use Illuminate\Support\Facades\DB;
@@ -38,12 +40,13 @@ Route::middleware('auth')->group(function () {
             'activeCount' => License::active()->count(),
             'yearlyCost' => License::active()->where('currency', 'EUR')->whereIn('billing_interval', ['monthly', 'yearly'])->get()->sum(fn (License $l) => $l->yearlyCost()),
             'homekitCount' => HomekitDevice::count(),
-            'dueItems' => $due = License::dueItems(),
+            'dueItems' => $due = License::dueItems()->concat(GithubToken::dueItems())->sortBy('days')->values(),
             'soonCount' => $due->where('days', '>=', 0)->count(),
             'overdueCount' => $due->where('days', '<', 0)->count(),
             'recent' => collect()
                 ->merge(License::latest('updated_at')->limit(5)->get()->map(fn ($m) => ['Lizenz', $m->name, route('licenses.show', $m), $m->updated_at]))
                 ->merge(HomekitDevice::latest('updated_at')->limit(5)->get()->map(fn ($m) => ['HomeKit', $m->name, route('homekit.show', $m), $m->updated_at]))
+                ->merge(GithubToken::latest('updated_at')->limit(5)->get()->map(fn ($m) => ['Token', $m->name, route('tokens.edit', $m), $m->updated_at]))
                 ->merge(Document::latest('updated_at')->limit(5)->get()->map(fn ($m) => ['Dokument', $m->title, route('documents.index'), $m->updated_at]))
                 ->sortByDesc(fn ($r) => $r[3])->take(6)->values(),
         ]);
@@ -62,6 +65,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/lizenzen/{license}/konto', [LicenseController::class, 'revealAccount'])->middleware('throttle:30,1')->name('licenses.reveal-account');
     Route::post('/lizenzen/{license}/wiederherstellung', [LicenseController::class, 'revealRecovery'])->middleware('throttle:30,1')->name('licenses.reveal-recovery');
     Route::get('/lizenzen/{license}/icon', [LicenseController::class, 'icon'])->name('licenses.icon');
+
+    Route::middleware(NoStore::class)->group(function () {
+        Route::resource('tokens', GithubTokenController::class)->except('show');
+        Route::post('/tokens/{token}/anzeigen', [GithubTokenController::class, 'reveal'])->middleware('throttle:30,1')->name('tokens.reveal');
+    });
 
     // HomeKit: Kopplungsdaten dürfen nie gecacht werden
     Route::middleware(NoStore::class)->group(function () {

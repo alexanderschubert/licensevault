@@ -33,4 +33,5 @@ Vollständiger Stack zum Ausprobieren: Kopie mit eigener `.env` (Testwerte) und 
 ## Deployment
 
 - Nutzer betreibt es auf Unraid (Share = Projektordner), Zugriff über Nginx Proxy Manager mit HTTPS (nötig für Kamera/PWA/Push).
-- Release: Git-Tag `vX.Y.Z` baut GHCR-Images (`licensevault-app`, `licensevault-web`, `licensevault` = All-in-One). Repo ist **privat**.
+- Branches (siehe `docs/ENTWICKLUNG.md`): Feature-Branch von `dev` → PR nach `dev` → nach Bestätigung des Nutzers PR `dev` → `main` (Merge-Commit). Nie ungefragt nach `main`.
+- GHCR-Images (`licensevault-app`, `licensevault-web`, `licensevault` = All-in-One): `dev` → `:dev`, `main` → `:latest`, Tag `vX.Y.Z` → `:X.Y.Z`. Repo ist **öffentlich**.

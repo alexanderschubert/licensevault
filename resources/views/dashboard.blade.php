@@ -36,7 +36,7 @@
     <div class="mb-3 flex items-center justify-between"><h2 class="font-semibold">Bald fällig</h2><a href="{{ route('reminders.index') }}" class="text-xs font-medium text-ac">Erinnerungen →</a></div>
     @forelse ($dueItems->take(6) as $item)
         @php
-            $l = $item['license']; $d = $item['days']; $renewal = $item['kind'] === 'renewal';
+            $t = $item['token'] ?? null; $l = $item['license'] ?? null; $d = $item['days']; $renewal = $item['kind'] === 'renewal';
             $label = match (true) {
                 $d < 0 => ($renewal ? 'Verlängerung überfällig seit ' : 'abgelaufen seit ').abs($d).' '.(abs($d) === 1 ? 'Tag' : 'Tagen'),
                 $d === 0 => ($renewal ? 'Verlängerung heute' : 'läuft heute ab'),
@@ -44,8 +44,8 @@
             };
             $class = $d <= 0 ? 'pill-er' : ($d <= 7 ? 'pill-wa' : 'pill-ac');
         @endphp
-        <a href="{{ route('licenses.show', $l) }}" class="flex items-center justify-between gap-3 border-t border-line py-2.5 first:border-0 hover:text-ac">
-            <span class="min-w-0 truncate"><span class="font-semibold">{{ $l->name }}</span> <span class="text-xs text-ink3">{{ $l->vendor }} · {{ $item['date']->format('d.m.Y') }}</span></span>
+        <a href="{{ $t ? route('tokens.edit', $t) : route('licenses.show', $l) }}" class="flex items-center justify-between gap-3 border-t border-line py-2.5 first:border-0 hover:text-ac">
+            <span class="min-w-0 truncate"><span class="font-semibold">{{ $t ? $t->name : $l->name }}</span> <span class="text-xs text-ink3">{{ $t ? 'GitHub-Token' : $l->vendor }} · {{ $item['date']->format('d.m.Y') }}</span></span>
             <span class="pill shrink-0 {{ $class }}">{{ $label }}</span>
         </a>
     @empty

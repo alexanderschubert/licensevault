@@ -11,6 +11,7 @@
         <x-nav-item route="dashboard" icon="grid">Dashboard</x-nav-item>
         <div class="px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-widest text-ink3">Verwalten</div>
         <x-nav-item route="licenses.index" match="licenses.*" icon="key">Lizenzen</x-nav-item>
+        <x-nav-item route="tokens.index" match="tokens.*" icon="lock">GitHub-Tokens</x-nav-item>
         <x-nav-item route="homekit.index" match="homekit.*" icon="qr">HomeKit &amp; Matter</x-nav-item>
         <x-nav-item route="documents.index" match="documents.*" icon="doc">Dokumente</x-nav-item>
         <x-nav-item route="reminders.index" match="reminders.*" icon="bell" :count="$openReminders">Erinnerungen</x-nav-item>
